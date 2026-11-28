@@ -560,6 +560,32 @@ En `backend/tests/auth.test.js` se validaron los tres escenarios exigidos por **
 2. **Autenticado sin permiso (`403 Forbidden`):** `POST /api/products` con token de rol `visitor`.
 3. **Administrador autorizado (`201 Created`):** `POST /api/products` con token de rol `admin`.
 
+```javascript
+it("debe responder 401 si se intenta crear un producto sin sesión", async () => {
+    const res = await request(app).post("/api/products").send(VALID_PRODUCT);
+    expect({ status: res.statusCode, success: res.body.success }).toEqual({ status: 401, success: false });
+});
+
+it("debe responder 403 si un usuario con rol visitor intenta crear un producto", async () => {
+    const res = await request(app)
+        .post("/api/products")
+        .set("Authorization", `Bearer ${visitorToken}`)
+        .send(VALID_PRODUCT);
+    expect({ status: res.statusCode, success: res.body.success }).toEqual({ status: 403, success: false });
+});
+
+it("debe responder 201 si un administrador autorizado crea un producto", async () => {
+    const res = await request(app)
+        .post("/api/products")
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send(VALID_PRODUCT);
+    expect({ status: res.statusCode, body: res.body }).toMatchObject({
+        status: 201,
+        body: { success: true, data: { id: expect.any(Number) } },
+    });
+});
+```
+
 Captura de las 4 suites de pruebas pasando (`14/14` tests):
 
 ![Pruebas de autenticación y CRUD pasando](docs/img-21.png)
