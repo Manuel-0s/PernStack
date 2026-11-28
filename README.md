@@ -315,7 +315,13 @@ addProduct: async (e) => {
     <h3 className="font-bold text-xl mb-8">Add New Product</h3>
     <form onSubmit={addProduct} className="space-y-6">
       {/* Inputs controlados con formData y setFormData */}
-      <button type="submit" className="btn btn-primary" disabled={!formData.name || !formData.price || !formData.image || loading}>
+      <button
+        type="submit"
+        className="btn btn-primary"
+        disabled={
+          !formData.name || !formData.price || !formData.image || loading
+        }
+      >
         Add Product
       </button>
     </form>
@@ -346,7 +352,6 @@ addProduct: async (e) => {
 <Toaster />
 ```
 
-
 Captura del modal de alta con los datos del producto:
 
 ![Modal de alta de producto](docs/img-6.png)
@@ -354,7 +359,6 @@ Captura del modal de alta con los datos del producto:
 Captura del catálogo actualizado tras registrar el producto:
 
 ![Catálogo actualizado con el nuevo producto](docs/img-7.png)
-
 
 ### Prueba de validación (`400 Bad Request`) con REST Client
 
@@ -374,7 +378,6 @@ Content-Type: application/json
 Captura de la respuesta `400 Bad Request` devuelta por Zod:
 
 ![Validación 400 Bad Request con REST Client](docs/img-8.png)
-
 
 ## HU03: Editar un producto
 
@@ -491,3 +494,98 @@ npm test -- --runInBand backend/tests/products.delete.test.js
 Después, se envia `GET http://localhost:3000/api/products/41`. La respuesta es `404`, porque el producto ya no existe.
 
 ![Respuesta 404 al consultar el producto eliminado](docs/img-20.png)
+
+## INV01: Diseñar el acceso por roles
+
+Propuesta e implementación de inicio de sesión, autenticación con JWT y matriz de permisos por rol (**Visitante** solo consulta; **Administrador** crea, edita y elimina).
+
+### Dependencias de autenticación y hash
+
+- **`bcryptjs`**: encripta y verifica contraseñas de usuarios sin guardarlas directamente.
+- **`jsonwebtoken`**: genera y valida tokens JWT para identificar la sesión y el rol del usuario en cada petición.
+
+```powershell
+npm install bcryptjs jsonwebtoken
+```
+
+### Tabla `users` y usuarios de prueba
+
+Se agregó la tabla `users` en `database/schema.sql` y su inicialización automática en `backend/server.js` (`initDB()`), sembrando dos usuarios ficticios con contraseñas hasheadas mediante `bcryptjs`:
+
+```sql
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    role VARCHAR(20) NOT NULL CHECK (role IN ('admin', 'visitor')),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+| Rol | Correo | Contraseña | Permisos |
+| :--- | :--- | :--- | :--- |
+| `admin` | `admin@catalogo.com` | `Admin123!` | Consulta, crea, edita y elimina |
+| `visitor` | `visitante@catalogo.com` | `Visita123!` | Solo consulta (`GET`) |
+
+### Rutas de autenticación y middlewares en Express
+
+Se implementó el flujo de autenticación en `/api/auth` (`backend/routes/authRoutes.js`, `backend/controllers/authController.js`, `backend/dtos/authDto.js`) y la verificación de identidad y rol en `backend/middleware/authMiddleware.js`:
+
+- **`requireAuth`**: verifica el header `Authorization: Bearer <token>` mediante `jsonwebtoken`. Si falta o es inválido, responde **`401 Unauthorized`**.
+- **`requireRole(...roles)`**: comprueba que `req.user.role` pertenezca a los roles permitidos. Si el usuario está autenticado pero no tiene permiso, responde **`403 Forbidden`**.
+
+```javascript
+router.get("/", getAllProducts);
+router.get("/:id", getProduct);
+router.post("/", requireAuth, requireRole("admin"), createProduct);
+router.put("/:id", requireAuth, requireRole("admin"), updateProduct);
+router.delete("/:id", requireAuth, requireRole("admin"), deleteProduct);
+```
+
+#### Matriz de permisos
+
+| Endpoint | Sin sesión | Rol `visitor` | Rol `admin` |
+| :--- | :---: | :---: | :---: |
+| `GET /api/products` / `GET /api/products/:id` | `200` | `200` | `200` |
+| `POST /api/products` | `401` | `403` | `201` |
+| `PUT /api/products/:id` | `401` | `403` | `200` |
+| `DELETE /api/products/:id` | `401` | `403` | `200` |
+
+### Pruebas automatizadas de autorización (`401`, `403` y `201`)
+
+En `backend/tests/auth.test.js` se validaron los tres escenarios exigidos por **INV01** (y se actualizaron las suites CRUD para autenticarse como `admin`, limpiando en `afterAll` cualquier registro creado):
+
+1. **Sin sesión (`401 Unauthorized`):** `POST /api/products` sin header `Authorization`.
+2. **Autenticado sin permiso (`403 Forbidden`):** `POST /api/products` con token de rol `visitor`.
+3. **Administrador autorizado (`201 Created`):** `POST /api/products` con token de rol `admin`.
+
+Captura de las 4 suites de pruebas pasando (`14/14` tests):
+
+![Pruebas de autenticación y CRUD pasando](docs/img-21.png)
+
+### Interfaz de login y control de acceso en React
+
+- **`frontend/src/store/useAuthStore.js`**: gestiona `login`, `logout`, persistencia en `localStorage` y el header `Authorization: Bearer <token>` en Axios.
+- **`frontend/src/pages/LoginPage.jsx`**: vista `/login` con formulario de correo/contraseña y accesos de prueba para `admin` y `visitor`.
+- **`frontend/src/components/Navbar.jsx`**, **`HomePage.jsx`** y **`ProductCard.jsx`**: muestran el rol activo y ocultan los botones de **Add Product**, **Editar** y **Eliminar** cuando el usuario no es `admin`.
+- **Referencias aplicadas:**
+  - *OWASP Authentication Cheat Sheet* (hash con `bcryptjs`, mensajes genéricos en `401`, separación entre autenticación `401` y autorización `403`).
+  - *Proyecto PERN de Fazt* (flujo JWT entre Express y React).
+
+
+Pantalla de inicio de sesión (`/login`) con el formulario de credenciales y accesos rápidos para probar `Admin` y `Visitante`:
+
+![Pantalla de inicio de sesión](docs/img-22.png)
+
+Vista pública sin sesión iniciada: se muestran únicamente las tarjetas del catálogo sin los botones de **Add Product**, **Editar** ni **Eliminar**:
+
+![Vista de visitante solo lectura](docs/img-23.png)
+
+Sesión iniciada como `visitor` (badge `VISITOR` en la barra superior): el usuario autenticado mantiene acceso únicamente de consulta, sin botones para crear, editar o eliminar productos:
+
+![Sesión iniciada como visitor](docs/img-24.png)
+
+Sesión iniciada como `admin` (badge `ADMIN` en la barra superior): se habilitan el botón **Add Product** y las acciones de **Editar** y **Eliminar** en cada tarjeta:
+
+![Sesión iniciada como admin](docs/img-25.png)

@@ -1,6 +1,13 @@
 import request from "supertest";
+import jwt from "jsonwebtoken";
 import app from "../server.js";
 import { sql } from "../config/db.js";
+
+const adminToken = jwt.sign(
+    { id: 1, name: "Administrador", email: "admin@catalogo.com", role: "admin" },
+    process.env.JWT_SECRET || "pernstack_dev_secret",
+    { expiresIn: "1h" }
+);
 
 const IMAGE = "https://images.unsplash.com/photo-1527814050087-3793815479db?w=500";
 const VALID_BODY = { name: "Producto HU03 editado", price: 250.5, image: IMAGE };
@@ -23,7 +30,7 @@ describe("PUT /api/products/:id", () => {
     });
 
     it("debe responder 200 al editar y el cambio persiste al consultar de nuevo", async () => {
-        const res = await request(app).put(`/api/products/${productId}`).send(VALID_BODY);
+        const res = await request(app).put(`/api/products/${productId}`).set("Authorization", `Bearer ${adminToken}`).send(VALID_BODY);
 
         expect(res.statusCode).toBe(200);
         expect(res.body).toMatchObject({
@@ -41,7 +48,7 @@ describe("PUT /api/products/:id", () => {
     });
 
     it("debe responder 404 cuando el ID no existe", async () => {
-        const res = await request(app).put("/api/products/2147483647").send(VALID_BODY);
+        const res = await request(app).put("/api/products/2147483647").set("Authorization", `Bearer ${adminToken}`).send(VALID_BODY);
 
         expect(res.statusCode).toBe(404);
         expect(res.body).toMatchObject({ success: false, message: "Producto no encontrado" });
@@ -50,7 +57,7 @@ describe("PUT /api/products/:id", () => {
     it.each(["abc", "-1", "0", "99999999999"])(
         "debe responder 404 (y no 500) cuando el ID no es válido: %s",
         async (id) => {
-            const res = await request(app).put(`/api/products/${id}`).send(VALID_BODY);
+            const res = await request(app).put(`/api/products/${id}`).set("Authorization", `Bearer ${adminToken}`).send(VALID_BODY);
 
             expect(res.statusCode).toBe(404);
             expect(res.body.success).toBe(false);
@@ -62,7 +69,7 @@ describe("PUT /api/products/:id", () => {
 
         const res = await request(app)
             .put(`/api/products/${productId}`)
-            .send({ ...VALID_BODY, name: "No debe guardarse", price: -50 });
+            .set("Authorization", `Bearer ${adminToken}`).send({ ...VALID_BODY, name: "No debe guardarse", price: -50 });
 
         expect(res.statusCode).toBe(400);
         expect(res.body).toMatchObject({ success: false, errors: { price: expect.any(Array) } });

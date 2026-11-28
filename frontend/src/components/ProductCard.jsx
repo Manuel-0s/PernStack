@@ -2,9 +2,12 @@ import { useRef } from "react";
 import { EditIcon, Trash2Icon } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useProductStore } from "../store/useProductStore";
+import { useAuthStore } from "../store/useAuthStore";
 
 function ProductCard({ product }) {
   const { deleteProduct } = useProductStore();
+  const { user } = useAuthStore();
+  const isAdmin = user?.role === "admin";
   const deleteDialogRef = useRef(null);
 
   return (
@@ -24,18 +27,20 @@ function ProductCard({ product }) {
         <p className="text-2xl font-bold text-primary">${Number(product.price).toFixed(2)}</p>
 
         {/* CARD ACTIONS */}
-        <div className="card-actions justify-end mt-4">
-          <Link to={`/product/${product.id}`} className="btn btn-sm btn-info btn-outline">
-            <EditIcon className="size-4" />
-          </Link>
+        {isAdmin && (
+          <div className="card-actions justify-end mt-4">
+            <Link to={`/product/${product.id}`} className="btn btn-sm btn-info btn-outline">
+              <EditIcon className="size-4" />
+            </Link>
 
-          <button
-            className="btn btn-sm btn-error  btn-outline onClick"
-            onClick={() => deleteDialogRef.current?.showModal()}
-          >
-            <Trash2Icon className="size-4" />
-          </button>
-        </div>
+            <button
+              className="btn btn-sm btn-error  btn-outline onClick"
+              onClick={() => deleteDialogRef.current?.showModal()}
+            >
+              <Trash2Icon className="size-4" />
+            </button>
+          </div>
+        )}
       </div>
 
       <dialog

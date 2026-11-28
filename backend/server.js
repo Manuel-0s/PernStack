@@ -3,8 +3,10 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import curs from 'cors';
 import dotenv from 'dotenv';
+import bcrypt from 'bcryptjs';
 
 import productRoutes from './routes/productRoutes.js';
+import authRoutes from './routes/authRoutes.js';
 import { sql }from './config/db.js';
 
 dotenv.config({ quiet: true });
@@ -18,6 +20,7 @@ app.use(helmet()); // Security middleware
 
 app.use(morgan('dev')); // log HTTP requests
 app.use('/api/products', productRoutes);
+app.use('/api/auth', authRoutes);
 
 async function initDB() {
     try {
@@ -29,6 +32,25 @@ async function initDB() {
             price DECIMAL(10, 2) NOT NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
+        `;
+        await sql`
+        CREATE TABLE IF NOT EXISTS users (
+            id SERIAL PRIMARY KEY,
+            name VARCHAR(120) NOT NULL,
+            email VARCHAR(255) UNIQUE NOT NULL,
+            password_hash VARCHAR(255) NOT NULL,
+            role VARCHAR(20) NOT NULL CHECK (role IN ('admin', 'visitor')),
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+        `;
+        const adminHash = bcrypt.hashSync('Admin123!', 10);
+        const visitorHash = bcrypt.hashSync('Visita123!', 10);
+        await sql`
+        INSERT INTO users (name, email, password_hash, role)
+        VALUES
+            ('Administrador', 'admin@catalogo.com', ${adminHash}, 'admin'),
+            ('Visitante', 'visitante@catalogo.com', ${visitorHash}, 'visitor')
+        ON CONFLICT (email) DO NOTHING;
         `;
         console.log('Database initialized successfully');
     } catch (error) {
