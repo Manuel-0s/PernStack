@@ -592,9 +592,22 @@ Captura de las 4 suites de pruebas pasando (`14/14` tests):
 
 ### Interfaz de login y control de acceso en React
 
-- **`frontend/src/store/useAuthStore.js`**: gestiona `login`, `logout`, persistencia en `localStorage` y el header `Authorization: Bearer <token>` en Axios.
+- **`frontend/src/store/useAuthStore.js`**: gestiona `login`, `logout`, persistencia en `localStorage` y el header `Authorization: Bearer <token>` en Axios:
+
+```javascript
+const { token, user } = res.data;
+localStorage.setItem("token", token);
+localStorage.setItem("user", JSON.stringify(user));
+axios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
+```
+
 - **`frontend/src/pages/LoginPage.jsx`**: vista `/login` con formulario de correo/contraseña y accesos de prueba para `admin` y `visitor`.
-- **`frontend/src/components/Navbar.jsx`**, **`HomePage.jsx`** y **`ProductCard.jsx`**: muestran el rol activo y ocultan los botones de **Add Product**, **Editar** y **Eliminar** cuando el usuario no es `admin`.
+- **`frontend/src/components/Navbar.jsx`**, **`HomePage.jsx`** y **`ProductCard.jsx`**: muestran el rol activo y ocultan los botones de **Add Product**, **Editar** y **Eliminar** cuando el usuario no es `admin`:
+
+```jsx
+const { user } = useAuthStore();
+const isAdmin = user?.role === "admin";
+```
 - **Referencias aplicadas:**
   - *OWASP Authentication Cheat Sheet* (hash con `bcryptjs`, mensajes genéricos en `401`, separación entre autenticación `401` y autorización `403`).
   - *Proyecto PERN de Fazt* (flujo JWT entre Express y React).
