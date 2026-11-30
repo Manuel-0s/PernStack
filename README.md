@@ -491,3 +491,64 @@ npm test -- --runInBand backend/tests/products.delete.test.js
 Después, se envia `GET http://localhost:3000/api/products/41`. La respuesta es `404`, porque el producto ya no existe.
 
 ![Respuesta 404 al consultar el producto eliminado](docs/img-20.png)
+
+## HU05: Usar el catálogo publicado
+
+Para publicar el catálogo como una sola aplicación, el servidor debe poder compilar el frontend y luego servirlo junto con la API. En desarrollo, Vite sirve el frontend por separado; en producción, Express entrega los archivos compilados desde el mismo origen que la API.
+
+### Comandos de compilación y arranque
+
+En el `package.json` de la raíz se agregaron los scripts:
+
+```json
+{
+  "build": "npm install && npm install build --prefix frontend && npm run build --prefix frontend",
+  "start": "node backend/server.js"
+}
+```
+
+`npm run build` instala las dependencias y ejecuta la compilación de Vite, que genera los archivos del frontend en `frontend/dist`. `npm start` inicia el servidor Express. El proveedor de despliegue debe ejecutar ambos comandos desde la carpeta raíz del repositorio, primero `npm run build` y después `npm start`.
+
+### Servir el frontend desde Express
+
+Se agregó `path` y se define la ruta base del proceso:
+
+```js
+const __dirname = path.resolve();
+```
+
+Al iniciar el servidor desde la carpeta raíz, esta ruta permite localizar `frontend/dist`. El siguiente bloque se activa únicamente cuando `NODE_ENV` vale `production`:
+
+```js
+if (process.env.NODE_ENV === "production") {
+  app.use(express.static(path.join(__dirname, "/frontend/dist")));
+
+  app.get("/{*splat}", (req, res) => {
+    res.sendFile(path.resolve(__dirname, "frontend", "dist", "index.html"));
+  });
+}
+```
+
+`express.static` entrega los recursos compilados, como JavaScript, CSS e imágenes. La ruta comodín devuelve `index.html` para las demás rutas del sitio. Esto es necesario porque React Router resuelve rutas como `/product/123` en el navegador: al abrirlas directamente o recargar la página, Express debe devolver la aplicación React en lugar de responder `404`. Las rutas de la API se registran antes de este fallback para que sigan respondiendo desde `/api/products`.
+
+En producción, `useProductStore` usa una URL base vacía para sus solicitudes, de modo que llama a `/api/products` en el mismo origen. Por eso no se necesita configurar una URL local ni desplegar el frontend en un servicio separado.
+
+### Evidencia del despliegue en Render
+
+Las capturas se presentan en orden cronológico, desde la configuración inicial hasta el servicio publicado:
+
+1. **Configuración del servicio:** selección del repositorio y rama, con los comandos de build y arranque.
+
+   ![Configuración del servicio web de PernStack en Render](docs/hu05-render-01-configuracion-servicio.png)
+
+2. **Variables de entorno:** configuración de puerto, credenciales de PostgreSQL/Neon y clave de Arcjet.
+
+   ![Variables de entorno configuradas para el servicio](docs/hu05-render-02-variables-entorno.png)
+
+3. **Primer despliegue y revisión de logs:** Render reporta el despliegue iniciado.
+
+   ![Estado y logs del primer despliegue en Render](docs/hu05-render-03-logs-primer-despliegue.png)
+
+4. **Servicio publicado:** panel del servicio PernStack en estado `Live` y con su URL pública asignada: [pernstack-flb7.onrender.com](https://pernstack-flb7.onrender.com).
+
+   ![Servicio PernStack publicado y activo en Render](docs/hu05-render-04-servicio-publicado.png)
