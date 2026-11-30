@@ -5,7 +5,9 @@
   "main": "backend/server.js",
   "scripts": {
     "dev": "nodemon backend/server.js",
-    "test": "cross-env NODE_ENV=test node --experimental-vm-modules node_modules/jest/bin/jest.js"
+    "test": "cross-env NODE_ENV=test node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "build": "npm install && npm install build --prefix frontend && npm run build --prefix frontend",
+    "start": "node backend/server.js"
   },
   "repository": {
     "type": "git",

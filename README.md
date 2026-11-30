@@ -628,3 +628,11 @@ Sesión iniciada como `visitor` (badge `VISITOR` en la barra superior): el usuar
 Sesión iniciada como `admin` (badge `ADMIN` en la barra superior): se habilitan el botón **Add Product** y las acciones de **Editar** y **Eliminar** en cada tarjeta:
 
 ![Sesión iniciada como admin](docs/img-25.png)
+
+
+### Sincronización con `main` y resolución de conflicto (`backend/server.js`)
+
+Al actualizar la rama `inv01-diseñar-el-acceso-por-roles` con `origin/main` (tras integrarse el PR `#18` de **HU05**), se produjo un conflicto de fusión en `backend/server.js`:
+
+- **Causa:** ambas ramas modificaron la misma línea de importaciones al inicio del archivo (`import bcrypt from 'bcryptjs';` en `INV01` vs. `import path from 'path';` en `HU05`).
+- **Solución:** se conservaron ambos `import` (`bcrypt` para el hash de usuarios y `path` para servir `frontend/dist` en producción) y se mantuvieron las rutas `/api/products` y `/api/auth` debajo del middleware de Arcjet.
