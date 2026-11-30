@@ -1,6 +1,13 @@
 import request from "supertest";
+import jwt from "jsonwebtoken";
 import app from "../server.js";
 import { sql } from "../config/db.js";
+
+const adminToken = jwt.sign(
+    { id: 1, name: "Administrador", email: "admin@catalogo.com", role: "admin" },
+    process.env.JWT_SECRET || "pernstack_dev_secret",
+    { expiresIn: "1h" }
+);
 
 describe("POST /api/products", () => {
     let createdProductId = null;
@@ -14,6 +21,7 @@ describe("POST /api/products", () => {
     it("debe responder 201 al registrar un producto válido", async () => {
         const res = await request(app)
             .post("/api/products")
+            .set("Authorization", `Bearer ${adminToken}`)
             .send({
                 name: "Mouse Gamer Test",
                 price: 599.99,
@@ -37,6 +45,7 @@ describe("POST /api/products", () => {
     it("debe responder 400 cuando el precio es inválido y no crear registro", async () => {
         const res = await request(app)
             .post("/api/products")
+            .set("Authorization", `Bearer ${adminToken}`)
             .send({
                 name: "Producto Inválido",
                 price: -50,

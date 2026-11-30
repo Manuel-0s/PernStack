@@ -1,6 +1,7 @@
 import Navbar from './components/Navbar';
 import HomePage from './pages/HomePage';
 import ProductPage from './pages/ProductPage';
+import LoginPage from './pages/LoginPage';
 import { Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { useThemeStore } from './store/useThemeStore';
@@ -14,6 +15,7 @@ function App() {
 
       <Routes>
         <Route path="/" element={<HomePage />} />
+        <Route path="/login" element={<LoginPage />} />
         <Route path="/product/:id" element={<ProductPage />} />
       </Routes>
 

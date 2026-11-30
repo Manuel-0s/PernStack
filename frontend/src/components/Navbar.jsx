@@ -1,10 +1,12 @@
 import { Link, useResolvedPath } from "react-router-dom";
-import { ShoppingBagIcon, ShoppingCartIcon } from "lucide-react";
+import { LogInIcon, LogOutIcon, ShoppingBagIcon, ShoppingCartIcon } from "lucide-react";
 import ThemeSelector from "./ThemeSelector";
+import { useAuthStore } from "../store/useAuthStore";
 
 function Navbar() {
   const { pathname } = useResolvedPath();
   const isHomePage = pathname === "/";
+  const { user, logout } = useAuthStore();
 
   return (
     <div className="bg-base-100/80 backdrop-blur-lg border-b border-base-content/10 sticky top-0 z-50">
@@ -28,6 +30,23 @@ function Navbar() {
           {/* RIGHT SECTION */}
           <div className="flex items-center gap-4">
             <ThemeSelector />
+
+            {user ? (
+              <div className="flex items-center gap-2">
+                <span className="badge badge-outline badge-sm uppercase">
+                  {user.role}
+                </span>
+                <button onClick={logout} className="btn btn-ghost btn-sm">
+                  <LogOutIcon className="size-4 mr-1" />
+                  Salir
+                </button>
+              </div>
+            ) : (
+              <Link to="/login" className="btn btn-primary btn-sm">
+                <LogInIcon className="size-4 mr-1" />
+                Iniciar sesión
+              </Link>
+            )}
 
             {isHomePage && (
               <div className="indicator">

@@ -1,6 +1,13 @@
 import request from "supertest";
+import jwt from "jsonwebtoken";
 import app from "../server.js";
 import { sql } from "../config/db.js";
+
+const adminToken = jwt.sign(
+    { id: 1, name: "Administrador", email: "admin@catalogo.com", role: "admin" },
+    process.env.JWT_SECRET || "pernstack_dev_secret",
+    { expiresIn: "1h" }
+);
 
 describe("DELETE /api/products/:id", () => {
     let productId;
@@ -19,7 +26,9 @@ describe("DELETE /api/products/:id", () => {
     });
 
     it("debe borrar el producto y responder 404 al consultarlo después", async () => {
-        const res = await request(app).delete(`/api/products/${productId}`);
+        const res = await request(app)
+            .delete(`/api/products/${productId}`)
+            .set("Authorization", `Bearer ${adminToken}`);
 
         expect(res.statusCode).toBe(200);
         expect(res.body).toMatchObject({

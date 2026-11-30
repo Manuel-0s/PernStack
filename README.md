@@ -315,7 +315,13 @@ addProduct: async (e) => {
     <h3 className="font-bold text-xl mb-8">Add New Product</h3>
     <form onSubmit={addProduct} className="space-y-6">
       {/* Inputs controlados con formData y setFormData */}
-      <button type="submit" className="btn btn-primary" disabled={!formData.name || !formData.price || !formData.image || loading}>
+      <button
+        type="submit"
+        className="btn btn-primary"
+        disabled={
+          !formData.name || !formData.price || !formData.image || loading
+        }
+      >
         Add Product
       </button>
     </form>
@@ -346,7 +352,6 @@ addProduct: async (e) => {
 <Toaster />
 ```
 
-
 Captura del modal de alta con los datos del producto:
 
 ![Modal de alta de producto](docs/img-6.png)
@@ -354,7 +359,6 @@ Captura del modal de alta con los datos del producto:
 Captura del catálogo actualizado tras registrar el producto:
 
 ![Catálogo actualizado con el nuevo producto](docs/img-7.png)
-
 
 ### Prueba de validación (`400 Bad Request`) con REST Client
 
@@ -374,7 +378,6 @@ Content-Type: application/json
 Captura de la respuesta `400 Bad Request` devuelta por Zod:
 
 ![Validación 400 Bad Request con REST Client](docs/img-8.png)
-
 
 ## HU03: Editar un producto
 
@@ -552,3 +555,145 @@ Las capturas se presentan en orden cronológico, desde la configuración inicial
 4. **Servicio publicado:** panel del servicio PernStack en estado `Live` y con su URL pública asignada: [pernstack-flb7.onrender.com](https://pernstack-flb7.onrender.com).
 
    ![Servicio PernStack publicado y activo en Render](docs/hu05-render-04-servicio-publicado.png)
+
+## INV01: Diseñar el acceso por roles
+
+Propuesta e implementación de inicio de sesión, autenticación con JWT y matriz de permisos por rol (**Visitante** solo consulta; **Administrador** crea, edita y elimina).
+
+### Dependencias de autenticación y hash
+
+- **`bcryptjs`**: encripta y verifica contraseñas de usuarios sin guardarlas directamente.
+- **`jsonwebtoken`**: genera y valida tokens JWT para identificar la sesión y el rol del usuario en cada petición.
+
+```powershell
+npm install bcryptjs jsonwebtoken
+```
+
+### Tabla `users` y usuarios de prueba
+
+Se agregó la tabla `users` en `database/schema.sql` y su inicialización automática en `backend/server.js` (`initDB()`), sembrando dos usuarios ficticios con contraseñas hasheadas mediante `bcryptjs`:
+
+```sql
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    email VARCHAR(255) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    role VARCHAR(20) NOT NULL CHECK (role IN ('admin', 'visitor')),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+```
+
+| Rol | Correo | Contraseña | Permisos |
+| :--- | :--- | :--- | :--- |
+| `admin` | `admin@catalogo.com` | `Admin123!` | Consulta, crea, edita y elimina |
+| `visitor` | `visitante@catalogo.com` | `Visita123!` | Solo consulta (`GET`) |
+
+### Rutas de autenticación y middlewares en Express
+
+Se implementó el flujo de autenticación en `/api/auth` (`backend/routes/authRoutes.js`, `backend/controllers/authController.js`, `backend/dtos/authDto.js`) y la verificación de identidad y rol en `backend/middleware/authMiddleware.js`:
+
+- **`requireAuth`**: verifica el header `Authorization: Bearer <token>` mediante `jsonwebtoken`. Si falta o es inválido, responde **`401 Unauthorized`**.
+- **`requireRole(...roles)`**: comprueba que `req.user.role` pertenezca a los roles permitidos. Si el usuario está autenticado pero no tiene permiso, responde **`403 Forbidden`**.
+
+```javascript
+router.get("/", getAllProducts);
+router.get("/:id", getProduct);
+router.post("/", requireAuth, requireRole("admin"), createProduct);
+router.put("/:id", requireAuth, requireRole("admin"), updateProduct);
+router.delete("/:id", requireAuth, requireRole("admin"), deleteProduct);
+```
+
+#### Matriz de permisos
+
+| Endpoint | Sin sesión | Rol `visitor` | Rol `admin` |
+| :--- | :---: | :---: | :---: |
+| `GET /api/products` / `GET /api/products/:id` | `200` | `200` | `200` |
+| `POST /api/products` | `401` | `403` | `201` |
+| `PUT /api/products/:id` | `401` | `403` | `200` |
+| `DELETE /api/products/:id` | `401` | `403` | `200` |
+
+### Pruebas automatizadas de autorización (`401`, `403` y `201`)
+
+En `backend/tests/auth.test.js` se validaron los tres escenarios exigidos por **INV01** (y se actualizaron las suites CRUD para autenticarse como `admin`, limpiando en `afterAll` cualquier registro creado):
+
+1. **Sin sesión (`401 Unauthorized`):** `POST /api/products` sin header `Authorization`.
+2. **Autenticado sin permiso (`403 Forbidden`):** `POST /api/products` con token de rol `visitor`.
+3. **Administrador autorizado (`201 Created`):** `POST /api/products` con token de rol `admin`.
+
+```javascript
+it("debe responder 401 si se intenta crear un producto sin sesión", async () => {
+    const res = await request(app).post("/api/products").send(VALID_PRODUCT);
+    expect({ status: res.statusCode, success: res.body.success }).toEqual({ status: 401, success: false });
+});
+
+it("debe responder 403 si un usuario con rol visitor intenta crear un producto", async () => {
+    const res = await request(app)
+        .post("/api/products")
+        .set("Authorization", `Bearer ${visitorToken}`)
+        .send(VALID_PRODUCT);
+    expect({ status: res.statusCode, success: res.body.success }).toEqual({ status: 403, success: false });
+});
+
+it("debe responder 201 si un administrador autorizado crea un producto", async () => {
+    const res = await request(app)
+        .post("/api/products")
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send(VALID_PRODUCT);
+    expect({ status: res.statusCode, body: res.body }).toMatchObject({
+        status: 201,
+        body: { success: true, data: { id: expect.any(Number) } },
+    });
+});
+```
+
+Captura de las 4 suites de pruebas pasando (`14/14` tests):
+
+![Pruebas de autenticación y CRUD pasando](docs/img-21.png)
+
+### Interfaz de login y control de acceso en React
+
+- **`frontend/src/store/useAuthStore.js`**: gestiona `login`, `logout`, persistencia en `localStorage` y el header `Authorization: Bearer <token>` en Axios:
+
+```javascript
+const { token, user } = res.data;
+localStorage.setItem("token", token);
+localStorage.setItem("user", JSON.stringify(user));
+axios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
+```
+
+- **`frontend/src/pages/LoginPage.jsx`**: vista `/login` con formulario de correo/contraseña y accesos de prueba para `admin` y `visitor`.
+- **`frontend/src/components/Navbar.jsx`**, **`HomePage.jsx`** y **`ProductCard.jsx`**: muestran el rol activo y ocultan los botones de **Add Product**, **Editar** y **Eliminar** cuando el usuario no es `admin`:
+
+```jsx
+const { user } = useAuthStore();
+const isAdmin = user?.role === "admin";
+```
+- **Referencias aplicadas:**
+  - *OWASP Authentication Cheat Sheet* (hash con `bcryptjs`, mensajes genéricos en `401`, separación entre autenticación `401` y autorización `403`).
+  - *Proyecto PERN de Fazt* (flujo JWT entre Express y React).
+
+
+Pantalla de inicio de sesión (`/login`) con el formulario de credenciales y accesos rápidos para probar `Admin` y `Visitante`:
+
+![Pantalla de inicio de sesión](docs/img-22.png)
+
+Vista pública sin sesión iniciada: se muestran únicamente las tarjetas del catálogo sin los botones de **Add Product**, **Editar** ni **Eliminar**:
+
+![Vista de visitante solo lectura](docs/img-23.png)
+
+Sesión iniciada como `visitor` (badge `VISITOR` en la barra superior): el usuario autenticado mantiene acceso únicamente de consulta, sin botones para crear, editar o eliminar productos:
+
+![Sesión iniciada como visitor](docs/img-24.png)
+
+Sesión iniciada como `admin` (badge `ADMIN` en la barra superior): se habilitan el botón **Add Product** y las acciones de **Editar** y **Eliminar** en cada tarjeta:
+
+![Sesión iniciada como admin](docs/img-25.png)
+
+
+### Sincronización con `main` y resolución de conflicto (`backend/server.js`)
+
+Al actualizar la rama `inv01-diseñar-el-acceso-por-roles` con `origin/main` (tras integrarse el PR `#18` de **HU05**), se produjo un conflicto de fusión en `backend/server.js`:
+
+- **Causa:** ambas ramas modificaron la misma línea de importaciones al inicio del archivo (`import bcrypt from 'bcryptjs';` en `INV01` vs. `import path from 'path';` en `HU05`).
+- **Solución:** se conservaron ambos `import` (`bcrypt` para el hash de usuarios y `path` para servir `frontend/dist` en producción) y se mantuvieron las rutas `/api/products` y `/api/auth` debajo del middleware de Arcjet.
