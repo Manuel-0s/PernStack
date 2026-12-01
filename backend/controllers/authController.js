@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { sql } from "../config/db.js";
-import { loginDto } from "../dtos/authDto.js";
+import { loginDto, registerDto } from "../dtos/authDto.js";
 
 const getJwtSecret = () => process.env.JWT_SECRET || "pernstack_dev_secret";
 
@@ -48,6 +48,50 @@ export const login = async (req, res) => {
         });
     } catch (error) {
         console.log("Error in login:", error);
+        return res.status(500).json({ success: false, error: "Internal Server Error" });
+    }
+};
+
+export const register = async (req, res) => {
+    const parsed = registerDto.safeParse(req.body);
+    if (!parsed.success) {
+        return res.status(400).json({
+            success: false,
+            message: "Datos de registro inválidos",
+            errors: parsed.error.flatten().fieldErrors,
+        });
+    }
+
+    const { name, email, password } = parsed.data;
+
+    try {
+        const existing = await sql`
+            SELECT id FROM users WHERE email = ${email}
+        `;
+        if (existing.length > 0) {
+            return res.status(409).json({
+                success: false,
+                message: "El correo ya está registrado",
+            });
+        }
+
+        const passwordHash = bcrypt.hashSync(password, 10);
+        const created = await sql`
+            INSERT INTO users (name, email, password_hash, role)
+            VALUES (${name}, ${email}, ${passwordHash}, 'visitor')
+            RETURNING id, name, email, role
+        `;
+
+        const user = created[0];
+        const token = jwt.sign(user, getJwtSecret(), { expiresIn: "8h" });
+
+        return res.status(201).json({
+            success: true,
+            token,
+            user,
+        });
+    } catch (error) {
+        console.log("Error in register:", error);
         return res.status(500).json({ success: false, error: "Internal Server Error" });
     }
 };

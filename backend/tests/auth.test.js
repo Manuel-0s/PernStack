@@ -81,3 +81,54 @@ describe("Autenticación y control de acceso por roles (INV01)", () => {
         });
     });
 });
+
+describe("Registro público de usuarios (MEJORA01)", () => {
+    let createdUserId = null;
+    const testUserEmail = `registro_test_${Date.now()}@catalogo.com`;
+
+    afterAll(async () => {
+        if (createdUserId) {
+            await sql`DELETE FROM users WHERE id = ${createdUserId}`;
+        }
+    });
+
+    it("debe registrar un usuario nuevo como visitor y responder 201", async () => {
+        const res = await request(app)
+            .post("/api/auth/register")
+            .send({
+                name: "Usuario Registro Test",
+                email: testUserEmail,
+                password: "Password123!",
+            });
+
+        createdUserId = res.body?.user?.id ?? null;
+
+        expect({ status: res.statusCode, body: res.body }).toMatchObject({
+            status: 201,
+            body: {
+                success: true,
+                token: expect.any(String),
+                user: {
+                    id: expect.any(Number),
+                    email: testUserEmail,
+                    role: "visitor",
+                },
+            },
+        });
+    });
+
+    it("debe responder 409 si el correo ya está registrado", async () => {
+        const res = await request(app)
+            .post("/api/auth/register")
+            .send({
+                name: "Usuario Duplicado",
+                email: testUserEmail,
+                password: "Password123!",
+            });
+
+        expect({ status: res.statusCode, success: res.body.success }).toEqual({
+            status: 409,
+            success: false,
+        });
+    });
+});

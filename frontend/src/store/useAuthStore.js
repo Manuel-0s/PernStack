@@ -45,4 +45,26 @@ export const useAuthStore = create((set) => ({
         set({ user: null, token: null });
         toast.success("Sesión cerrada");
     },
+
+    register: async (name, email, password) => {
+        set({ loading: true });
+        try {
+            const res = await axios.post(`${BASE_URL}/api/auth/register`, { name, email, password });
+            const { token, user } = res.data;
+
+            localStorage.setItem("token", token);
+            localStorage.setItem("user", JSON.stringify(user));
+            axios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
+
+            set({ user, token });
+            toast.success("Cuenta creada correctamente");
+            return true;
+        } catch (err) {
+            const message = err.response?.data?.message || "Error al registrar usuario";
+            toast.error(message);
+            return false;
+        } finally {
+            set({ loading: false });
+        }
+    },
 }));

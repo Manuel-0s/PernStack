@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { LockIcon, MailIcon, LogInIcon } from "lucide-react";
 import { useAuthStore } from "../store/useAuthStore";
 
@@ -74,29 +74,12 @@ function LoginPage() {
             </button>
           </form>
 
-          <div className="divider text-xs">Cuentas de prueba</div>
-          <div className="flex gap-2 justify-center">
-            <button
-              type="button"
-              className="btn btn-xs btn-outline"
-              onClick={() => {
-                setEmail("admin@catalogo.com");
-                setPassword("Admin123!");
-              }}
-            >
-              Admin
-            </button>
-            <button
-              type="button"
-              className="btn btn-xs btn-outline"
-              onClick={() => {
-                setEmail("visitante@catalogo.com");
-                setPassword("Visita123!");
-              }}
-            >
-              Visitante
-            </button>
-          </div>
+          <p className="text-center text-sm mt-4">
+            ¿No tienes cuenta?{" "}
+            <Link to="/register" className="link link-primary font-medium">
+              Regístrate aquí
+            </Link>
+          </p>
         </div>
       </div>
     </main>

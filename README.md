@@ -584,10 +584,10 @@ CREATE TABLE IF NOT EXISTS users (
 );
 ```
 
-| Rol | Correo | Contraseña | Permisos |
-| :--- | :--- | :--- | :--- |
-| `admin` | `admin@catalogo.com` | `Admin123!` | Consulta, crea, edita y elimina |
-| `visitor` | `visitante@catalogo.com` | `Visita123!` | Solo consulta (`GET`) |
+| Rol       | Correo                   | Contraseña   | Permisos                        |
+| :-------- | :----------------------- | :----------- | :------------------------------ |
+| `admin`   | `admin@catalogo.com`     | `Admin123!`  | Consulta, crea, edita y elimina |
+| `visitor` | `visitante@catalogo.com` | `Visita123!` | Solo consulta (`GET`)           |
 
 ### Rutas de autenticación y middlewares en Express
 
@@ -606,12 +606,12 @@ router.delete("/:id", requireAuth, requireRole("admin"), deleteProduct);
 
 #### Matriz de permisos
 
-| Endpoint | Sin sesión | Rol `visitor` | Rol `admin` |
-| :--- | :---: | :---: | :---: |
-| `GET /api/products` / `GET /api/products/:id` | `200` | `200` | `200` |
-| `POST /api/products` | `401` | `403` | `201` |
-| `PUT /api/products/:id` | `401` | `403` | `200` |
-| `DELETE /api/products/:id` | `401` | `403` | `200` |
+| Endpoint                                      | Sin sesión | Rol `visitor` | Rol `admin` |
+| :-------------------------------------------- | :--------: | :-----------: | :---------: |
+| `GET /api/products` / `GET /api/products/:id` |   `200`    |     `200`     |    `200`    |
+| `POST /api/products`                          |   `401`    |     `403`     |    `201`    |
+| `PUT /api/products/:id`                       |   `401`    |     `403`     |    `200`    |
+| `DELETE /api/products/:id`                    |   `401`    |     `403`     |    `200`    |
 
 ### Pruebas automatizadas de autorización (`401`, `403` y `201`)
 
@@ -623,27 +623,33 @@ En `backend/tests/auth.test.js` se validaron los tres escenarios exigidos por **
 
 ```javascript
 it("debe responder 401 si se intenta crear un producto sin sesión", async () => {
-    const res = await request(app).post("/api/products").send(VALID_PRODUCT);
-    expect({ status: res.statusCode, success: res.body.success }).toEqual({ status: 401, success: false });
+  const res = await request(app).post("/api/products").send(VALID_PRODUCT);
+  expect({ status: res.statusCode, success: res.body.success }).toEqual({
+    status: 401,
+    success: false,
+  });
 });
 
 it("debe responder 403 si un usuario con rol visitor intenta crear un producto", async () => {
-    const res = await request(app)
-        .post("/api/products")
-        .set("Authorization", `Bearer ${visitorToken}`)
-        .send(VALID_PRODUCT);
-    expect({ status: res.statusCode, success: res.body.success }).toEqual({ status: 403, success: false });
+  const res = await request(app)
+    .post("/api/products")
+    .set("Authorization", `Bearer ${visitorToken}`)
+    .send(VALID_PRODUCT);
+  expect({ status: res.statusCode, success: res.body.success }).toEqual({
+    status: 403,
+    success: false,
+  });
 });
 
 it("debe responder 201 si un administrador autorizado crea un producto", async () => {
-    const res = await request(app)
-        .post("/api/products")
-        .set("Authorization", `Bearer ${adminToken}`)
-        .send(VALID_PRODUCT);
-    expect({ status: res.statusCode, body: res.body }).toMatchObject({
-        status: 201,
-        body: { success: true, data: { id: expect.any(Number) } },
-    });
+  const res = await request(app)
+    .post("/api/products")
+    .set("Authorization", `Bearer ${adminToken}`)
+    .send(VALID_PRODUCT);
+  expect({ status: res.statusCode, body: res.body }).toMatchObject({
+    status: 201,
+    body: { success: true, data: { id: expect.any(Number) } },
+  });
 });
 ```
 
@@ -669,10 +675,10 @@ axios.defaults.headers.common["Authorization"] = `Bearer ${token}`;
 const { user } = useAuthStore();
 const isAdmin = user?.role === "admin";
 ```
-- **Referencias aplicadas:**
-  - *OWASP Authentication Cheat Sheet* (hash con `bcryptjs`, mensajes genéricos en `401`, separación entre autenticación `401` y autorización `403`).
-  - *Proyecto PERN de Fazt* (flujo JWT entre Express y React).
 
+- **Referencias aplicadas:**
+  - _OWASP Authentication Cheat Sheet_ (hash con `bcryptjs`, mensajes genéricos en `401`, separación entre autenticación `401` y autorización `403`).
+  - _Proyecto PERN de Fazt_ (flujo JWT entre Express y React).
 
 Pantalla de inicio de sesión (`/login`) con el formulario de credenciales y accesos rápidos para probar `Admin` y `Visitante`:
 
@@ -690,10 +696,42 @@ Sesión iniciada como `admin` (badge `ADMIN` en la barra superior): se habilitan
 
 ![Sesión iniciada como admin](docs/img-25.png)
 
-
 ### Sincronización con `main` y resolución de conflicto (`backend/server.js`)
 
 Al actualizar la rama `inv01-diseñar-el-acceso-por-roles` con `origin/main` (tras integrarse el PR `#18` de **HU05**), se produjo un conflicto de fusión en `backend/server.js`:
 
 - **Causa:** ambas ramas modificaron la misma línea de importaciones al inicio del archivo (`import bcrypt from 'bcryptjs';` en `INV01` vs. `import path from 'path';` en `HU05`).
 - **Solución:** se conservaron ambos `import` (`bcrypt` para el hash de usuarios y `path` para servir `frontend/dist` en producción) y se mantuvieron las rutas `/api/products` y `/api/auth` debajo del middleware de Arcjet.
+
+## MEJORA01: Registro público de usuarios
+
+Para robustecer el sistema en producción, se habilitó el registro público de usuarios con rol `visitor` por defecto.
+
+### Backend (`POST /api/auth/register`)
+
+- Se agregó `registerDto` en `backend/dtos/authDto.js` validando `name`, `email` (normalizado a minúsculas) y `password` (mínimo 6 caracteres).
+- En `backend/controllers/authController.js`, `register` verifica si el correo ya existe (`409 Conflict`), hashea la contraseña con `bcryptjs`, inserta el usuario asignando siempre `role = 'visitor'` (evitando escalamiento de privilegios) y responde `201 Created` con su token JWT.
+
+### Frontend (`/register` y limpieza de `/login`)
+
+- Se agregó `register(name, email, password)` en `frontend/src/store/useAuthStore.js`.
+- Se creó `frontend/src/pages/RegisterPage.jsx` (`/register`) y se eliminaron los botones de cuentas demo en `frontend/src/pages/LoginPage.jsx`, dejando un enlace directo hacia `/register`.
+
+### Pruebas automatizadas (`backend/tests/auth.test.js`)
+
+En un bloque `describe("Registro público de usuarios (MEJORA01)")` independiente (con su propio `afterAll` para eliminar el usuario de prueba en Neon):
+
+- `POST /api/auth/register` válido → **`201 Created`** con `role: "visitor"`.
+- `POST /api/auth/register` con correo duplicado → **`409 Conflict`**.
+
+Pantalla `/login` con enlace a `/register`:
+
+![Login con enlace a registro](docs/img-26.png)
+
+Pantalla de registro público (`/register`):
+
+![Pantalla de registro público](docs/img-27.png)
+
+Notificación de cuenta creada con rol `VISITOR` asignado por defecto:
+
+![Cuenta creada correctamente como visitor](docs/img-28.png)
