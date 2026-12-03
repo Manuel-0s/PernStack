@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeftIcon, RotateCcwIcon, SaveIcon } from 'lucide-react'
 import { useProductStore } from '../store/useProductStore'
+import { useAuthStore } from '../store/useAuthStore'
 
 const toForm = (product) => ({
   name: product.name,
@@ -12,10 +13,18 @@ const toForm = (product) => ({
 function ProductPage() {
   const { id } = useParams()
   const { currentProduct, productError, loading, fetchProduct } = useProductStore()
+  const { user } = useAuthStore()
+  const isAdmin = user?.role === 'admin'
 
   useEffect(() => {
-    fetchProduct(id)
-  }, [id, fetchProduct])
+    if (isAdmin) {
+      fetchProduct(id)
+    }
+  }, [id, fetchProduct, isAdmin])
+
+  if (!isAdmin) {
+    return <Navigate to="/" replace />
+  }
 
   const ready = currentProduct && String(currentProduct.id) === id
 
