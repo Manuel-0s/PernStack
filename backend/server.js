@@ -3,15 +3,17 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import curs from 'cors';
 import dotenv from 'dotenv';
-import bcrypt from 'bcryptjs';
 import path from 'path';
 
 import productRoutes from './routes/productRoutes.js';
 import authRoutes from './routes/authRoutes.js';
-import { sql }from './config/db.js';
 import { aj } from "./lib/arcjet.js";
 
 dotenv.config({ quiet: true });
+
+if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET) {
+  throw new Error("JWT_SECRET must be set in production");
+}
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -25,7 +27,9 @@ app.use(helmet({
 
 app.use(morgan('dev')); // log HTTP requests
 
-app.use(async (req, res, next) => {
+app.use(async (req, res, next) => { 
+  if (process.env.NODE_ENV === "test") return next(); 
+
   try {
     const decision = await aj.protect(req, {
       requested: 1, 
@@ -65,47 +69,9 @@ if (process.env.NODE_ENV === "production") {
   });
 }
 
-async function initDB() {
-    try {
-        await sql`
-        CREATE TABLE IF NOT EXISTS products (
-            id SERIAL PRIMARY KEY,
-            name VARCHAR(255) NOT NULL,
-            image VARCHAR(255) NOT NULL,
-            price DECIMAL(10, 2) NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-        `;
-        await sql`
-        CREATE TABLE IF NOT EXISTS users (
-            id SERIAL PRIMARY KEY,
-            name VARCHAR(120) NOT NULL,
-            email VARCHAR(255) UNIQUE NOT NULL,
-            password_hash VARCHAR(255) NOT NULL,
-            role VARCHAR(20) NOT NULL CHECK (role IN ('admin', 'visitor')),
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        );
-        `;
-        const adminHash = bcrypt.hashSync('Admin123!', 10);
-        const visitorHash = bcrypt.hashSync('Visita123!', 10);
-        await sql`
-        INSERT INTO users (name, email, password_hash, role)
-        VALUES
-            ('Administrador', 'admin@catalogo.com', ${adminHash}, 'admin'),
-            ('Visitante', 'visitante@catalogo.com', ${visitorHash}, 'visitor')
-        ON CONFLICT (email) DO NOTHING;
-        `;
-        console.log('Database initialized successfully');
-    } catch (error) {
-        console.log('Database connection failed:', error);
-    }
-}
-
 if (process.env.NODE_ENV !== 'test') {
-    initDB().then(() => {
-        app.listen(PORT, () => {
-            console.log(`Server is running on port ${PORT}`);
-        });
+    app.listen(PORT, () => {
+        console.log(`Server is running on port ${PORT}`);
     });
 }
 

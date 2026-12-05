@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
-import { sql } from "../config/db.js";
+import { prisma, Prisma } from "../config/prisma.js";
 import { loginDto, registerDto } from "../dtos/authDto.js";
 
 const getJwtSecret = () => process.env.JWT_SECRET || "pernstack_dev_secret";
@@ -18,14 +18,9 @@ export const login = async (req, res) => {
     const { email, password } = parsed.data;
 
     try {
-        const users = await sql`
-            SELECT id, name, email, password_hash, role
-            FROM users
-            WHERE email = ${email}
-        `;
+        const user = await prisma.user.findUnique({ where: { email } });
 
-        const user = users[0];
-        if (!user || !bcrypt.compareSync(password, user.password_hash)) {
+        if (!user || !bcrypt.compareSync(password, user.passwordHash)) {
             return res.status(401).json({
                 success: false,
                 message: "Credenciales inválidas",
@@ -65,10 +60,8 @@ export const register = async (req, res) => {
     const { name, email, password } = parsed.data;
 
     try {
-        const existing = await sql`
-            SELECT id FROM users WHERE email = ${email}
-        `;
-        if (existing.length > 0) {
+        const existing = await prisma.user.findUnique({ where: { email } });
+        if (existing) {
             return res.status(409).json({
                 success: false,
                 message: "El correo ya está registrado",
@@ -76,13 +69,11 @@ export const register = async (req, res) => {
         }
 
         const passwordHash = bcrypt.hashSync(password, 10);
-        const created = await sql`
-            INSERT INTO users (name, email, password_hash, role)
-            VALUES (${name}, ${email}, ${passwordHash}, 'visitor')
-            RETURNING id, name, email, role
-        `;
-
-        const user = created[0];
+        const user = await prisma.user.create({
+            data: { name, email, passwordHash, role: "visitor" },
+            select: { id: true, name: true, email: true, role: true },
+        });
+        
         const token = jwt.sign(user, getJwtSecret(), { expiresIn: "8h" });
 
         return res.status(201).json({

@@ -4,7 +4,7 @@ Proyecto inicial para desarrollar un catalogo de productos con React, Express y 
 
 ## Requisitos
 
-- Node.js 18 o superior.
+- Node.js 20.19+, 22.12+ o 24 o superior.
 - npm, incluido con Node.js.
 
 Comprueba las versiones instaladas:
@@ -27,33 +27,69 @@ Instala las dependencias del backend y del frontend:
 
 ```powershell
 npm install
-
-cd ../frontend
-npm install
+npm install --prefix frontend
 ```
 
 ## Configuracion
 
-El equipo comparte la configuracion de PostgreSQL/Neon.
+Configura las variables en un archivo `.env` en la raíz del proyecto:
+
+```env
+DATABASE_URL="postgresql://<usuario>:<contraseña>@<host>/<base>?sslmode=require"
+JWT_SECRET="<secreto-aleatorio>"
+ARCJET_KEY="<clave-del-servidor>"
+```
+
+No agregues los valores reales al repositorio ni los compartas en capturas. `DATABASE_URL` debe apuntar a la base correspondiente al entorno; usa una base aislada para pruebas. Genera `JWT_SECRET` con:
+
+```powershell
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+En Render configura esas mismas variables en el servicio, además de `NODE_ENV=production`. El archivo `.env` local no se copia automáticamente a Render.
+
+## Persistencia con Prisma ORM
+
+Prisma ORM 7 administra el acceso a PostgreSQL. `prisma/schema.prisma` define los modelos `Product` y `User`; `@@map` y `@map` los vinculan con las tablas y columnas existentes (`products`, `users`, `created_at` y `password_hash`). `backend/config/prisma.js` crea el cliente Prisma con el adaptador PostgreSQL y `DATABASE_URL`. Los controladores `backend/controllers/productController.js` y `backend/controllers/authController.js` usan Prisma Client en lugar de consultas directas.
+
+`prisma.config.js` indica la ubicación del esquema, las migraciones y el script de datos semilla. `prisma/migrations/` es el historial versionado que se aplica a la base. `database/schema.sql` queda como referencia del esquema SQL anterior; para cambios nuevos usa el esquema Prisma y crea una migración.
+
+Comandos habituales desde la raíz:
+
+```powershell
+npx prisma validate
+npx prisma generate
+npx prisma migrate status
+```
+
+Para crear una migración durante el desarrollo, usa una base de desarrollo aislada:
+
+```powershell
+npx prisma migrate dev --name descripcion_del_cambio
+```
+
+Revisa y versiona el SQL generado. En producción aplica migraciones revisadas con `npx prisma migrate deploy`; no uses `migrate dev`, `migrate reset` ni `db push` contra producción. Si adoptas Prisma Migrate sobre una base existente, primero verifica el historial y crea el baseline correspondiente.
 
 ## Ejecutar el frontend
 
-Desde la carpeta raiz:
+Inicia cada proceso en una terminal desde la raíz:
+
+Terminal 1, backend:
 
 ```powershell
 npm run dev
 ```
 
-Desde la carpeta `frontend`:
+Terminal 2, frontend:
 
 ```powershell
-npm run dev
+npm run dev --prefix frontend
 ```
 
-Abre la direccion que muestre Vite en la terminal, normalmente:
+Abre la dirección de Vite que muestre la terminal, normalmente:
 
 ```text
-http://localhost:3000
+http://localhost:5173
 ```
 
 ## HU01: Consultar el catálogo
@@ -205,7 +241,7 @@ export const createProductDto = z.object({
 
 - El controlador `createProduct` en `backend/controllers/productController.js` valida `req.body` con `safeParse`:
   - Si la validación falla, responde **`400 Bad Request`** sin insertar en PostgreSQL.
-  - Si es válida, inserta mediante consulta parametrizada en Neon y responde **`201 Created`**.
+  - Si es válida, crea el producto mediante Prisma Client y responde **`201 Created`**.
 
 ```javascript
 const parsed = createProductDto.safeParse(req.body);
@@ -223,6 +259,7 @@ if (!parsed.success) {
 
 - **Jest** ejecuta la suite de pruebas y evalúa las aserciones (`describe`, `it`, `expect`).
 - **Supertest** envía peticiones HTTP simuladas directamente contra la instancia `app` de Express en memoria, sin levantar el servidor en un puerto.
+- Las pruebas acceden a PostgreSQL y algunas crean y eliminan registros. Antes de ejecutarlas, configura `DATABASE_URL` para una base de pruebas aislada con las migraciones aplicadas; no uses la base de producción.
 
 1. Se exportó `app` en `backend/server.js` y se condicionó `app.listen()` a `process.env.NODE_ENV !== 'test'`.
 2. Se agregó el script `"test"` en `package.json`:
@@ -505,12 +542,14 @@ En el `package.json` de la raíz se agregaron los scripts:
 
 ```json
 {
-  "build": "npm install && npm install build --prefix frontend && npm run build --prefix frontend",
+  "build": "npm install && npm install --prefix frontend && npm run build --prefix frontend",
   "start": "node backend/server.js"
 }
 ```
 
-`npm run build` instala las dependencias y ejecuta la compilación de Vite, que genera los archivos del frontend en `frontend/dist`. `npm start` inicia el servidor Express. El proveedor de despliegue debe ejecutar ambos comandos desde la carpeta raíz del repositorio, primero `npm run build` y después `npm start`.
+`npm run build` instala las dependencias de la raíz y del frontend y ejecuta Vite, que genera los archivos en `frontend/dist`. `npm start` inicia Express. En Render, ejecuta ambos comandos desde la raíz: `npm run build` como comando de compilación y `npm start` como comando de inicio.
+
+Configura `NODE_ENV=production`, `DATABASE_URL`, `JWT_SECRET` y `ARCJET_KEY` en las variables de entorno del servicio; no guardes sus valores en el repositorio. Antes de aplicar migraciones a una base existente, confirma su estado y haz una copia de seguridad. Una vez verificada la migración inicial, aplica las migraciones de producción con `npx prisma migrate deploy`; no uses `migrate dev` en producción.
 
 ### Servir el frontend desde Express
 
@@ -569,20 +608,11 @@ Propuesta e implementación de inicio de sesión, autenticación con JWT y matri
 npm install bcryptjs jsonwebtoken
 ```
 
-### Tabla `users` y usuarios de prueba
+### Modelo `User` y usuarios de prueba
 
-Se agregó la tabla `users` en `database/schema.sql` y su inicialización automática en `backend/server.js` (`initDB()`), sembrando dos usuarios ficticios con contraseñas hasheadas mediante `bcryptjs`:
+El modelo `User` está definido en `prisma/schema.prisma`; `passwordHash` se guarda en la columna `password_hash`. Los usuarios demo se crean explícitamente con `npx prisma db seed` usando `prisma/seed.js`; el servidor no crea tablas ni siembra usuarios al arrancar.
 
-```sql
-CREATE TABLE IF NOT EXISTS users (
-    id SERIAL PRIMARY KEY,
-    name VARCHAR(120) NOT NULL,
-    email VARCHAR(255) UNIQUE NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    role VARCHAR(20) NOT NULL CHECK (role IN ('admin', 'visitor')),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-```
+**No ejecutes el seed en producción:** contiene credenciales fijas para uso local y de demostración.
 
 | Rol       | Correo                   | Contraseña   | Permisos                        |
 | :-------- | :----------------------- | :----------- | :------------------------------ |

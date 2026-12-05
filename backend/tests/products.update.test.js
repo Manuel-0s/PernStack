@@ -1,7 +1,7 @@
 import request from "supertest";
 import jwt from "jsonwebtoken";
 import app from "../server.js";
-import { sql } from "../config/db.js";
+import { prisma } from "../config/prisma.js";
 
 const adminToken = jwt.sign(
     { id: 1, name: "Administrador", email: "admin@catalogo.com", role: "admin" },
@@ -17,16 +17,14 @@ describe("PUT /api/products/:id", () => {
 
     // Se crea un producto propio para no tocar los datos reales del catálogo.
     beforeAll(async () => {
-        const [product] = await sql`
-            INSERT INTO products (name, image, price)
-            VALUES (${"Producto HU03 original"}, ${IMAGE}, ${100})
-            RETURNING id
-        `;
+        const product = await prisma.product.create({
+            data: { name: "Producto HU03 original", image: IMAGE, price: 100 },
+        });
         productId = product.id;
     });
 
     afterAll(async () => {
-        await sql`DELETE FROM products WHERE id = ${productId}`;
+        await prisma.product.deleteMany({ where: { id: productId } });
     });
 
     it("debe responder 200 al editar y el cambio persiste al consultar de nuevo", async () => {

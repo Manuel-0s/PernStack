@@ -1,7 +1,7 @@
 import request from "supertest";
 import jwt from "jsonwebtoken";
 import app from "../server.js";
-import { sql } from "../config/db.js";
+import { prisma } from "../config/prisma.js";
 
 const JWT_SECRET = process.env.JWT_SECRET || "pernstack_dev_secret";
 
@@ -22,7 +22,7 @@ describe("Autenticación y control de acceso por roles (INV01)", () => {
 
     afterAll(async () => {
         if (createdProductId) {
-            await sql`DELETE FROM products WHERE id = ${createdProductId}`;
+            await prisma.product.deleteMany({ where: { id: createdProductId } });
         }
     });
 
@@ -88,7 +88,7 @@ describe("Registro público de usuarios (MEJORA01)", () => {
 
     afterAll(async () => {
         if (createdUserId) {
-            await sql`DELETE FROM users WHERE id = ${createdUserId}`;
+            await prisma.user.deleteMany({ where: { id: createdUserId } });
         }
     });
 
