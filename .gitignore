@@ -14,3 +14,4 @@ build/
 
 # Archivos Locales
 INSTRUCCIONES_PRACTICA_U4.md
+/generated/prisma

@@ -1,7 +1,11 @@
 import request from "supertest";
 import jwt from "jsonwebtoken";
 import app from "../server.js";
-import { sql } from "../config/db.js";
+import { prisma } from "../config/prisma.js";
+
+afterAll(async () => {
+    await prisma.$disconnect();
+});
 
 const adminToken = jwt.sign(
     { id: 1, name: "Administrador", email: "admin@catalogo.com", role: "admin" },
@@ -13,16 +17,18 @@ describe("DELETE /api/products/:id", () => {
     let productId;
 
     beforeAll(async () => {
-        const [product] = await sql`
-            INSERT INTO products (name, image, price)
-            VALUES (${"Producto para prueba de borrado"}, ${"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRhddvzkL8QugCtRugGj6Gs3tETMcxuHqN15q0QL3KvuckNILeDCBBxDtA&s=10"}, ${100})
-            RETURNING id
-        `;
+        const product = await prisma.product.create({
+            data: {
+                name: "Producto para prueba de borrado",
+                image: "https://images.unsplash.com/photo-1527814050087-3793815479db?w=500",
+                price: 100,
+            },
+        });
         productId = product.id;
     });
 
     afterAll(async () => {
-        await sql`DELETE FROM products WHERE id = ${productId}`;
+        await prisma.product.deleteMany({ where: { id: productId } });
     });
 
     it("debe borrar el producto y responder 404 al consultarlo después", async () => {

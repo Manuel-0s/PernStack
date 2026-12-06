@@ -6,8 +6,9 @@
   "scripts": {
     "dev": "nodemon backend/server.js",
     "test": "cross-env NODE_ENV=test node --experimental-vm-modules node_modules/jest/bin/jest.js",
-    "build": "npm install && npm install build --prefix frontend && npm run build --prefix frontend",
-    "start": "node backend/server.js"
+    "build": "npm install && npm install --prefix frontend && npm run build --prefix frontend",
+    "start": "node backend/server.js",
+    "postinstall": "prisma generate"
   },
   "repository": {
     "type": "git",
@@ -23,7 +24,8 @@
   "homepage": "https://github.com/Manuel-0s/PernStack#readme",
   "dependencies": {
     "@arcjet/node": "^1.16.0",
-    "@neondatabase/serverless": "^1.2.1",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
@@ -31,12 +33,15 @@
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.12.1",
+    "swagger-jsdoc": "^6.3.0",
+    "swagger-ui-express": "^5.0.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "cross-env": "^10.1.0",
     "jest": "^30.5.2",
     "nodemon": "^3.1.14",
+    "prisma": "^7.10.1",
     "supertest": "^7.3.2"
   }
 }

@@ -1,7 +1,7 @@
 import request from "supertest";
 import jwt from "jsonwebtoken";
 import app from "../server.js";
-import { sql } from "../config/db.js";
+import { prisma } from "../config/prisma.js";
 
 const adminToken = jwt.sign(
     { id: 1, name: "Administrador", email: "admin@catalogo.com", role: "admin" },
@@ -14,7 +14,7 @@ describe("POST /api/products", () => {
 
     afterAll(async () => {
         if (createdProductId) {
-            await sql`DELETE FROM products WHERE id = ${createdProductId}`;
+            await prisma.product.deleteMany({ where: { id: createdProductId } });
         }
     });
 
