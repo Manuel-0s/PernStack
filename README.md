@@ -765,3 +765,58 @@ Pantalla de registro público (`/register`):
 Notificación de cuenta creada con rol `VISITOR` asignado por defecto:
 
 ![Cuenta creada correctamente como visitor](docs/img-28.png)
+
+
+## Pruebas manuales de la API con Swagger
+
+Se inicia el backend con `npm run dev` y se abre `http://localhost:3000/api-docs`. En `POST /api/auth/login`, se ingresa las credenciales de la cuenta con permisos de administrador para obtener un token JWT. Para las rutas protegidas, se pulsa **Authorize** y se pega el token; Swagger UI lo agrega automáticamente.
+
+Las capturas siguientes muestran las solicitudes y sus respuestas. Las pruebas que crean, modifican o eliminan datos deben ejecutarse contra una base local o de pruebas, nunca contra producción. Los tokens y contraseñas visibles en las capturas se ocultaron.
+
+### Vista general
+
+![Vista general de Swagger con las rutas documentadas](docs/api-swagger-01-overview.png)
+
+### Consultas de productos
+
+#### Listar productos — `GET /api/products` (`200 OK`)
+
+![Respuesta al listar productos](docs/api-swagger-02-products-list.png)
+
+#### Consultar un producto — `GET /api/products/{id}` (`200 OK`)
+
+![Respuesta al consultar un producto por ID](docs/api-swagger-03-product-detail.png)
+
+### Autenticación
+
+#### Registrar una cuenta visitante — `POST /api/auth/register` (`201 Created`)
+
+![Registro de una cuenta visitante](docs/api-swagger-04-register.png)
+
+#### Iniciar sesión — `POST /api/auth/login` (`200 OK`)
+
+![Inicio de sesión y respuesta con el token oculto](docs/api-swagger-05-login.png)
+
+#### Consultar el perfil autenticado — `GET /api/auth/me` (`200 OK`)
+
+![Consulta del perfil usando el token JWT](docs/api-swagger-06-auth-me.png)
+
+### Operaciones de administrador
+
+#### Crear un producto — `POST /api/products` (`201 Created`)
+
+![Creación de un producto con token oculto](docs/api-swagger-07-product-create.png)
+
+#### Actualizar un producto — `PUT /api/products/{id}` (`200 OK`)
+
+![Actualización de un producto](docs/api-swagger-08-product-update.png)
+
+#### Eliminar un producto — `DELETE /api/products/{id}` (`200 OK`)
+
+![Eliminación de un producto](docs/api-swagger-09-product-delete.png)
+
+### Control de permisos
+
+Una cuenta con rol `visitor` no puede realizar operaciones reservadas al administrador; la API responde `403 Forbidden`.
+
+![Acceso denegado a un visitante al intentar crear un producto](docs/api-swagger-10-permissions.png)
